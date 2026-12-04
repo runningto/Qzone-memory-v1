@@ -29,6 +29,10 @@
 
 [开始使用](docs/user/usage.md) · [配置指南](docs/user/configuration.md)
 
+## 许可
+
+本项目采用 [MIT License](LICENSE)。
+
 ---
 
-**文档版本：** 1.1 · **更新日期：** 2026-12-04
+**文档版本：** 1.2 · **更新日期：** 2026-12-04
