@@ -1,0 +1,126 @@
+<!doctype html>
+<!--
+file       : viewer.html
+Author     : zhizi
+Date       : 2026-11-18 17:56:11
+LastEditors: zhizi
+LastEditTime: 2026-11-25 15:05:57
+Description: 备份离线查看器模板及本地搜索分页与回复媒体展示
+
+Copyright (c) 2026 by ZHIZI, All Rights Reserved.
+-->
+
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Qzone Memory 离线档案</title>
+<style>
+:root{color-scheme:light;--ink:#26332f;--muted:#62706b;--line:#d8ddd5;--paper:#f5f4ed;--white:#fffefa;--green:#365a4d;--coral:#ae654b}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 system-ui,-apple-system,"PingFang SC",sans-serif}header,main{max-width:1000px;margin:auto;padding:24px}header{border-bottom:1px solid var(--line);display:flex;align-items:end;justify-content:space-between;gap:24px}h1{font-size:26px;margin:0}header p,.muted{color:var(--muted);margin:5px 0 0}main{padding-top:20px}.tools{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}.tools input{min-width:220px;flex:1;border:1px solid var(--line);background:var(--white);padding:11px;font:inherit}button{border:1px solid var(--green);background:var(--green);color:white;padding:8px 13px;font:inherit;cursor:pointer}.post{border-top:1px solid var(--line);padding:22px 0}.post h2{font-size:18px;margin:0 0 4px}.body{white-space:pre-wrap;overflow-wrap:anywhere}.assets{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.assets img,.assets video{max-width:min(100%,420px);max-height:360px;object-fit:contain;background:#e5e8e1}.comment{margin:12px 0 0 18px;border-left:2px solid var(--line);padding-left:12px}.reply{margin:8px 0 0 14px;color:#46544f}.warning{padding:12px;border-left:3px solid var(--coral);background:#fff8f3;overflow-wrap:anywhere}.empty{padding:30px 0;color:var(--muted)}@media(max-width:600px){header,main{padding:17px}header{align-items:start;flex-direction:column;gap:8px}.tools{align-items:stretch;flex-direction:column}.tools input{min-width:0}.comment{margin-left:8px}}
+</style>
+</head>
+<body>
+<header><div><h1>Qzone Memory 离线档案</h1><p>此页面及媒体文件均来自本地备份包。</p></div><span id="count" class="muted"></span></header>
+<main><div id="report"></div><div class="tools"><input id="search" type="search" aria-label="搜索档案" placeholder="搜索说说与评论"><button id="clear" type="button">清除搜索</button></div><section id="posts" aria-live="polite"></section></main>
+<script>
+'use strict';
+const data = __BACKUP_DATA__;
+const posts = document.getElementById('posts');
+const search = document.getElementById('search');
+const commentsByPost = new Map(), childMap = new Map(), mediaByParent = new Map();
+let page = 0;
+const pageSize = 50;
+for (const comment of data.comments) {
+  const list = commentsByPost.get(comment.content_item_id) || [];
+  list.push(comment); commentsByPost.set(comment.content_item_id, list);
+  const parent = comment.parent_comment_id || comment.content_item_id;
+  const children = childMap.get(parent) || [];
+  children.push(comment); childMap.set(parent, children);
+}
+for (const media of data.media) {
+  const key = media.comment_id || media.content_item_id;
+  const list = mediaByParent.get(key) || [];
+  list.push(media); mediaByParent.set(key, list);
+}
+function element(tag, text, className) {
+  // 所有来源文字仅写入 textContent，不能解释为 HTML。
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+function dateLabel(timestamp) {
+  // 脱网后仍使用项目上海时区展示时间。
+  return new Date(timestamp * 1000).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
+}
+function renderMedia(parent, identifier) {
+  // 媒体只使用包内相对路径，没有远程来源回退。
+  const assets = element('div', undefined, 'assets');
+  for (const media of mediaByParent.get(identifier) || []) {
+    if (media.status !== 'ready' || !media.file) {
+      assets.append(element('span', '媒体未归档，详见缺失报告', 'muted'));
+      continue;
+    }
+    let node;
+    if (media.media_type === 'image') {
+      node = document.createElement('img'); node.alt = '本地归档图片'; node.loading = 'lazy';
+    } else if (media.media_type === 'video' || media.media_type === 'audio') {
+      node = document.createElement(media.media_type); node.controls = true; node.preload = 'metadata';
+    } else continue;
+    node.src = media.file.split('/').map(encodeURIComponent).join('/');
+    assets.append(node);
+  }
+  if (assets.childNodes.length) parent.append(assets);
+}
+function renderComments(parent, postId) {
+  // 迭代输出所有层级，不因极深回复递归溢出或静默截断。
+  const stack = (childMap.get(postId) || []).slice().reverse().map(comment => ({ comment, depth: 0 }));
+  while (stack.length) {
+    const { comment, depth } = stack.pop();
+    const box = element('div', undefined, depth ? 'reply comment' : 'comment');
+    box.style.marginLeft = `${Math.min(depth + 1, 5) * 12}px`;
+    box.append(element('strong', comment.author_name || comment.author_uin || '评论'), element('div', comment.body, 'body'));
+    if (comment.published_at) box.append(element('small', dateLabel(comment.published_at)));
+    renderMedia(box, comment.public_id); parent.append(box);
+    for (const reply of (childMap.get(comment.public_id) || []).slice().reverse()) stack.push({ comment: reply, depth: depth + 1 });
+  }
+}
+function draw() {
+  // 搜索覆盖评论和作者；每次最多渲染 50 条说说以控制大型档案的页面成本。
+  const query = search.value.trim().toLocaleLowerCase();
+  const filtered = data.posts.filter(post => {
+    const comments = commentsByPost.get(post.public_id) || [];
+    return [post.body, post.author_name, ...comments.map(comment => comment.body), ...comments.map(comment => comment.author_name)].join(' ').toLocaleLowerCase().includes(query);
+  });
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  page = Math.max(0, Math.min(page, pages - 1)); posts.replaceChildren();
+  for (const post of filtered.slice(page * pageSize, (page + 1) * pageSize)) {
+    const article = element('article', undefined, 'post');
+    article.append(element('h2', post.author_name || post.author_uin || '说说'));
+    if (post.published_at) article.append(element('p', dateLabel(post.published_at), 'muted'));
+    article.append(element('div', post.body, 'body'));
+    renderMedia(article, post.public_id); renderComments(article, post.public_id); posts.append(article);
+  }
+  document.getElementById('count').textContent = `匹配 ${filtered.length} / ${data.posts.length} 条说说 · 第 ${page + 1} / ${pages} 页`;
+  if (!filtered.length) posts.append(element('p', '没有匹配的本地记录。', 'empty'));
+  const navigation = element('nav', undefined, 'tools');
+  const previous = element('button', '上一页'), next = element('button', '下一页');
+  previous.disabled = page === 0; next.disabled = page + 1 >= pages;
+  previous.addEventListener('click', () => { page--; draw(); });
+  next.addEventListener('click', () => { page++; draw(); });
+  navigation.append(previous, next); posts.append(navigation);
+}
+const warning = element('div', undefined, 'warning');
+warning.append(element('strong', '备份范围有未确认项目'));
+warning.append(element('p', `说说 ${data.report.posts_count} 条，评论 ${data.report.comments_count} 条，媒体已校验 ${data.report.media_ready} 项；缺失媒体 ${data.report.media_missing} 项。`));
+const gapLabels = { comment_relationships_repaired: '历史评论关系异常（已保留原关系记录）', posts_unverified: '说说内容完整性未验证', comments_unknown: '评论完整性未知', replies_unknown: '回复完整性未知', replies_incomplete: '回复存在缺失', images_incomplete: '图片数量不足', not_refreshed: '旧互动未刷新' };
+for (const [key, count] of Object.entries(data.report.gaps || {}).filter(([, count]) => count > 0)) warning.append(element('p', `${gapLabels[key] || key}：${count}`));
+warning.append(element('p', '包内文件摘要通过仅说明这些已收录文件未损坏，不代表平台历史全部获取。'));
+document.getElementById('report').append(warning);
+document.getElementById('clear').addEventListener('click', () => { search.value = ''; page = 0; draw(); });
+search.addEventListener('input', () => { page = 0; draw(); });
+draw();
+</script>
+</body>
+</html>

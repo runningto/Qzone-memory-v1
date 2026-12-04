@@ -1,0 +1,37 @@
+<!--
+file       : text-preview.html
+Author     : zhizi
+Date       : 2026-10-10 17:39:08
+LastEditors: zhizi
+LastEditTime: 2026-10-10 18:18:20
+Description: 隔离的 QQ 文本与表情人工验收页，仅使用合成内容
+Copyright (c) 2026 by ZHIZI, All Rights Reserved.
+-->
+<!doctype html>
+<html lang="zh-CN">
+  <head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /><title>QQ 文本展示验收</title></head>
+  <body>
+    <main id="app"></main>
+    <script type="module">
+      import { createApp, h } from 'vue'
+      import QzoneText from '../src/components/QzoneText.vue'
+      import '../src/styles.css'
+
+      const sample = '第一行与表情 [em]e401182[/em][em]e400867[/em]\n 这行保留原文的单个空格缩进\n\n  这行保留两个空格缩进\n　这行保留全角缩进\n超长文字可以在手机窄屏自然换行，不会把页面撑宽。'
+      createApp({
+        render() {
+          /** 隔离合成样本，不向用户事实数据库写入演示内容。 */
+          return h('section', { style: 'max-width:640px;margin:40px auto;padding:24px;line-height:1.85' }, [
+            h('h1', 'QQ 表情与文本排版'),
+            h('p', '合成验收样本 · 不包含个人归档'),
+            h(QzoneText, { as: 'p', text: sample }),
+            h('h2', '评论与回复'),
+            h(QzoneText, { text: '评论第一行[em]e100[/em]\n 评论第二行' }),
+            h('h2', '资源失败回退'),
+            h(QzoneText, { text: '[em]e9999999999[/em]' }),
+          ])
+        },
+      }).mount('#app')
+    </script>
+  </body>
+</html>

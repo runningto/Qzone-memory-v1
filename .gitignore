@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+
+# Frontend
+node_modules/
+dist/
+.output/
+
+# Local runtime data and secrets
+data/*
+!data/.gitkeep
+.env
+.env.*
+!.env.example
+*.sqlite3
+*.db
+*.sqlite
+/media/
+exports/
+
+# OS/editor
+.DS_Store
+.idea/
+.vscode/
+AGENTS.md
+
+# Local development documentation; publish only the user guides below.
+/docs/*
+!/docs/user/
+/docs/user/*
+!/docs/user/usage.md
+!/docs/user/configuration.md
+/app/**/README.md
+/packages/**/README.md
+/deploy/**/README.md
+/web/**/README.md
+/tests/
